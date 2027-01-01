@@ -90,9 +90,11 @@ if __name__=='__main__':
     for i in range(6236):
         s,a=sa(i);sn=PS[s-1];c=ck('n',X['n'],i);n=c['n'][i-c['a']];H=c['h'];nm=f'سورة {sn}، الآية {ad(a)}'
         o=[f'<h1>تفسير الآية {ad(a)} من سورة {esc(sn)}</h1><p class="q">{Q[i]} ۝{ad(a)}</p><audio controls preload="none" aria-label="استمع للآية" src="https://everyayah.com/data/Husary_128kbps/{s:03}{a:03}.mp3"></audio><p class="s" style="text-align:center;margin:0">بصوت محمود خليل الحصري</p><a class="go" href="{SITE}#a-{s}-{a}">افتحها مع القراءات وبقية القرّاء والتفاسير</a>']
-        if n.get('g') or n.get('q'):
+        if n.get('w'):
+            o.append('<h2>معنى الكلمات</h2>'+''.join(f'<p><b>{esc(w)}</b>: {esc(m)}</p>' for w,m in n['w'])+'<p class="s">الميسر في غريب القرآن، مجمع الملك فهد</p>')
+        elif n.get('g') or n.get('q'):
             o.append('<h2>معنى الكلمات</h2>'+(''.join(f'<p><b>{esc(w)}</b>: {esc(m)}</p>' for w,m in n['g'])+'<p class="s">أبو بكر السجستاني (ت ٣٣٠ هـ)، نزهة القلوب</p>' if n.get('g') else '')+(fmt(cut(n['q'],1500))+'<p class="s">ابن قتيبة (ت ٢٧٦ هـ)، غريب القرآن</p>' if n.get('q') else ''))
-        for k,lim in (('j',2600),('s',2600),('k',1600)):
+        for k,lim in (('y',2600),('j',2600),('s',2600)):
             t=taf(k,i)
             if not t: continue
             rg=f' هذا التفسير للآيات {ad(sa(t[1])[1])} إلى {ad(sa(t[2])[1])} معًا.' if t[2]>t[1] else ''
