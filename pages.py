@@ -1,5 +1,9 @@
 # مع الآية: one real page per ayah, made on GitHub from the data files. Usage: python3 pages.py OUT
-import json,re,os,sys,html,bisect
+import json,re,os,sys,html,bisect,glob,zipfile
+# the other languages come packed, because GitHub takes at most 100 files in one upload
+for z in sorted(glob.glob('langs*.zip')):
+    zipfile.ZipFile(z).extractall('.')
+    if os.environ.get('GITHUB_ACTIONS'): os.remove(z)
 SITE='https://islamicwisdom2001.github.io/aya/';SUN='https://islamicwisdom2001.github.io/sunnah/'
 OUT=sys.argv[1] if len(sys.argv)>1 else '_site'
 J=lambda n:json.load(open(n,encoding='utf8'))
@@ -26,7 +30,9 @@ def cut(s,n):
 fmt=lambda t:''.join(f'<p>{re.sub("﴿([^﴾]*)﴾",r"<b>﴿\1﴾</b>",esc(p))}</p>' for p in t.split('\n') if p.strip())
 CSS=''':root{--g:#136353;--r:#a8252c;--k:#1b2328;--s:#46595f;--l:#a9c0c2}*{box-sizing:border-box}body{margin:0;background:#dfeaea;color:var(--k);font:19px/1.9 "Segoe UI","Noto Naskh Arabic",Tahoma,sans-serif}a{color:var(--r);text-underline-offset:4px}header{padding:16px 18px;max-width:820px;margin:auto}header a{text-decoration:none;font-weight:700;font-size:25px;margin-inline-end:22px}header a+a{font-size:17px;font-weight:400;color:var(--k)}main{max-width:820px;margin:auto;padding:0 18px}h1{font-size:25px;line-height:1.6;margin:8px 0 14px}h2{font-size:22px;margin:32px 0 8px;color:var(--r)}.q{background:#fffefa;border:2px solid var(--g);border-radius:6px;padding:24px 20px;font:32px/2.1 q-hafs,"Amiri Quran","Traditional Arabic",serif;text-align:center;margin:0}b{color:var(--g);font-weight:600}.s{color:var(--s);font-size:16px}.b{display:inline-block;background:#fffefa;border-radius:8px;padding:0 10px;font-size:15px;margin-inline-start:8px}.w{background:#f7ddd3}.go{display:inline-block;background:var(--g);color:#fff;text-decoration:none;border-radius:8px;padding:10px 20px;margin:16px 0}audio{display:block;width:min(420px,100%);margin:16px auto 4px}body.w0{font-family:'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;line-height:1.7}.tl{font-size:21px;margin:18px 0 6px}summary{cursor:pointer;color:var(--g);font-weight:600;padding:8px 0}nav.pn{display:flex;justify-content:space-between;gap:12px;margin:34px 0}li{margin:8px 0}ul{padding-inline-start:22px}footer{max-width:820px;margin:auto;padding:10px 18px 50px;color:var(--s);font-size:16px;border-top:1px solid var(--l)}'''
 URL=[]
-LG=('en','de','fr','es');ALT=lambda u:'' if u==SITE+'surahs' else ''.join(f'<link rel="alternate" hreflang="{l}" href="{SITE}{p}{u[len(SITE):]}">' for l,p in [('ar','')]+[(l,l+'/') for l in LG]) if os.path.exists('intl.html') else ''
+MORE=json.load(open('langs.json',encoding='utf8')) if os.path.exists('langs.json') else {};NEWL=[l for l in MORE if l not in('en','de','fr','es')];WITH=[l for l in NEWL if MORE[l]['m']]
+RTL={'ur','fa','ps','ku','ug','nqo'};ASC=RTL-{'nqo'}
+LG=('en','de','fr','es');ALT=lambda u:'' if u==SITE+'surahs' else ''.join(f'<link rel="alternate" hreflang="{l}" href="{SITE}{p}{u[len(SITE):]}">' for l,p in [('ar','')]+[(l,l+'/') for l in LG+(tuple(WITH) if re.fullmatch(r'\d+/',u[len(SITE):]) else ())]) if os.path.exists('intl.html') else ''
 def page(path,title,desc,body,crumbs):
     up='../' if '/' in path else '';url=SITE+re.sub(r'(index)?\.html$','',path)
     ld=json.dumps({'@context':'https://schema.org','@type':'BreadcrumbList','itemListElement':[{'@type':'ListItem','position':k+1,'name':n,'item':SITE+u} for k,(n,u) in enumerate([('مع الآية','')]+crumbs)]},ensure_ascii=False).replace('<','\\u003c')
@@ -40,13 +46,26 @@ def world():
     """English and German: the reader at en/ and de/, and one page per verse"""
     if not os.path.exists('intl.html'): return
     I=open('intl.html',encoding='utf8').read();NM=J('names.json');cl=lambda t:re.sub(r'^\d+\. |\[\d+\]','',t);noar=lambda t:t and not re.search('[\u0600-\u06ff]',t)
+    ui=lambda h,l:re.sub(r'/\*UI\*/.*?/\*END\*/',lambda m:json.dumps({l:MORE[l]['ui']},ensure_ascii=False).replace('<','\\u003c'),h,count=1,flags=re.S) if l in MORE else h
+    def alt(p): return ''.join(f'<link rel="alternate" hreflang="{x}" href="{SITE}{y}{p}">' for x,y in [('ar','')]+[(z,z+'/') for z in LG+(tuple(NEWL) if not p else tuple(WITH))])
+    def head(l,t,d,u,p): return f'<title>{esc(t)}</title><meta name="description" content="{esc(d)}"><link rel="canonical" href="{u}">{alt(p)}<meta property="og:title" content="{esc(t)}"><meta property="og:description" content="{esc(d)}"><meta property="og:url" content="{u}"><meta property="og:image" content="{SITE}icon-512.png">'
+    for l in NEWL: # the reader in every other language, and one page per surah where the menus are translated too
+        T_=MORE[l]['ui'];base=f'{SITE}{l}/';dr='rtl' if l in RTL else 'ltr';R=J(f'q-{l}.json');os.makedirs(f'{OUT}/{l}',exist_ok=True);assert (R['d']=='rtl')==(dr=='rtl'),l
+        home=T_.get('home','Quran: '+R['ti']);h=ui(I,l);h=h[:h.index('<!--HEAD-->')]+head(l,f'{home} | {T_["site"]}' if l in WITH else f'{MORE[l]["n"]}: {home}',f'{home}. {R["ti"]}.',base,'')+h[h.index('<!--/HEAD-->')+12:]
+        open(f'{OUT}/{l}/index.html','w',encoding='utf8').write(h.replace('<html lang="en" dir="ltr"',f'<html lang="{l}" dir="{dr}"',1));URL.append(base)
+        if l not in WITH: continue
+        for s,v in enumerate(S,1):
+            n=PS[s-1] if l in ASC else NM[s-1][0];u=f'{base}{s}/';os.makedirs(f'{OUT}/{l}/{s}',exist_ok=True)
+            b=f'<h1>{T_["sura"]} {s}, {n}</h1><p><a class="go" href="{base}#s-{s}">{T_["lall"]}</a></p>'+''.join(f'<p class="q" lang="ar" dir="rtl">{Q[v[3]+a]} ۝{ad(a+1)}</p><p class="tl"><a href="{base}#a-{s}-{a+1}">{s}:{a+1}</a> {esc(cl(R["t"][v[3]+a]))}</p>' for a in range(v[1]))+f'<p class="s">{esc(T_["tr"])}: {esc(R["ti"])}, <a href="https://quranenc.com/en/browse/{R["k"]}">QuranEnc.com</a>, {R["v"]}</p><nav class="pn">'+(f'<a href="../{s-1}/">{T_["prev"]}</a>' if s>1 else '<span></span>')+(f'<a href="../{s+1}/">{T_["next"]}</a>' if s<114 else '<span></span>')+'</nav>'
+            hd_=head(l,T_['sura']+f' {n} ({s}), '+T_['tr']+' | '+T_['site'],cut(cl(R['t'][v[3]])+' '+cl(R['t'][v[3]+1]),170),u,f'{s}/');bc='w0' if dr=='ltr' else ''
+            open(f'{OUT}/{l}/{s}/index.html','w',encoding='utf8').write(f'<!DOCTYPE html><html lang="{l}" dir="{dr}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{hd_}<link rel="icon" href="../../icon-192.png"><link rel="stylesheet" href="../../page.css"><link rel="stylesheet" href="../../hafs.css"></head><body class="{bc}"><header><a href="{base}">{T_["site"]}</a><a href="{base}#s">{T_["sur"]}</a></header><main>{b}</main><footer lang="en" dir="ltr">'+UI['en']['f']+'</footer></body></html>');URL.append(u)
     for l in LG:
         U=UI[l];R=J(f'q-{l}.json');H=J(f'h-{l}.json');base=f'{SITE}{l}/'
-        def alt(p): return ''.join(f'<link rel="alternate" hreflang="{x}" href="{SITE}{y}{p}">' for x,y in [('ar','')]+[(z,z+'/') for z in LG])
+        def alt(p): return ''.join(f'<link rel="alternate" hreflang="{x}" href="{SITE}{y}{p}">' for x,y in [('ar','')]+[(z,z+'/') for z in LG+(tuple(NEWL) if not p else tuple(WITH) if re.fullmatch(r'\d+/',p) else ())])
         def put(p,t,d,b):
             url=base+re.sub(r'(index)?\.html$','',p);f=f'{OUT}/{l}/{p}';os.makedirs(os.path.dirname(f),exist_ok=True)
             open(f,'w',encoding='utf8').write(f'<!DOCTYPE html><html lang="{l}" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(t)}</title><meta name="description" content="{esc(d)}"><link rel="canonical" href="{url}">{alt(re.sub(r"(index)?[.]html$","",p))}<meta property="og:title" content="{esc(t)}"><meta property="og:description" content="{esc(d)}"><meta property="og:url" content="{url}"><meta property="og:image" content="{SITE}icon-512.png"><link rel="icon" href="../../icon-192.png"><link rel="stylesheet" href="../../page.css"><link rel="stylesheet" href="../../hafs.css"></head><body class="w0"><header><a href="{base}">{U["site"]}</a><a href="{base}#s">{U["s"]} 1–114</a></header><main>{b}</main><footer>{U["f"]}</footer></body></html>');URL.append(url)
-        h=I[:I.index('<!--HEAD-->')]+f'<title>{U["home"]} | {U["site"]}</title><meta name="description" content="{U["hd"]}"><link rel="canonical" href="{base}">{alt("")}<meta property="og:title" content="{U["site"]}"><meta property="og:description" content="{U["hd"]}"><meta property="og:image" content="{SITE}icon-512.png">'+I[I.index('<!--/HEAD-->')+12:]
+        h=I[:I.index('<!--HEAD-->')]+f'<title>{U["home"]} | {U["site"]}</title><meta name="description" content="{U["hd"]}"><link rel="canonical" href="{base}">{alt("")}<meta property="og:title" content="{U["site"]}"><meta property="og:description" content="{U["hd"]}"><meta property="og:image" content="{SITE}icon-512.png">'+I[I.index('<!--/HEAD-->')+12:];h=ui(h,l)
         os.makedirs(f'{OUT}/{l}',exist_ok=True);open(f'{OUT}/{l}/index.html','w',encoding='utf8').write(h.replace('<html lang="en"',f'<html lang="{l}"',1));URL.append(base)
         for i in range(6236):
             s,a=sa(i);n=NM[s-1][0];ref=f'{n} {s}:{a}';t=R['t'][i]
